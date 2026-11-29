@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- `config.example.json` at the repository root: the example the README's
+  Configure section shows, every value a neutral stand-in.
+- `skills/handoff/tests/test_config_example.py` checks that every key of the
+  example has a README table row and that the example renders with no stop.
+
 ## 0.1.1
 
 - `skill_values.py` takes the body shared with ai-memory and journal:

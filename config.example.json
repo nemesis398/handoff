@@ -1,0 +1,19 @@
+{
+  "user": { "name": "Alice" },
+  "plane": { "mcpUrl": "https://plane.example.org/mcp" },
+  "handoff": {
+    "assignee": "00000000-0000-0000-0000-000000000000",
+    "workspaces": {
+      "home": {
+        "default": true,
+        "projects": {
+          "NOTES": {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "name": "Notes",
+            "dirs": ["/home/alice/Notes"]
+          }
+        }
+      }
+    }
+  }
+}

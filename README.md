@@ -56,6 +56,8 @@ session claimed and the advisor's marks. It is per machine and never synced.
 
 The values live in one JSON file, the one `HANDOFF_CONFIG` names, else
 `${XDG_CONFIG_HOME:-~/.config}/handoff/config.json`. It holds no secret.
+The repository's `config.example.json` shows the shape, and `/galdr:setup`
+reads it.
 
 ```json
 {
