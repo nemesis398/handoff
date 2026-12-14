@@ -187,6 +187,12 @@ class TestPlaneSignals(unittest.TestCase):
                    result("t1", '{"result": {"id": "c1"}}')]
         self.assertEqual(found(*records)["kind"], "handoff")
 
+    def test_claude_ai_names_its_plane_connector_itself(self):
+        records = [use("t1", "mcp__claude_ai_Plane_work__workitem_comment", action="create",
+                       workitem_id=PARENT, comment_html=plane.HANDOFF_MARKER + "<p>State</p>"),
+                   result("t1", '{"result": {"id": "c1"}}')]
+        self.assertEqual(found(*records)["kind"], "handoff")
+
     def test_an_unmarked_comment_on_the_claimed_parent_is_no_handoff(self):
         # A project with its own Plane hooks wants an evidence comment on the active item when work
         # starts. Read as a handoff, it told the user to clear the session the

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- The hooks also see Plane through a claude.ai connector. Its tools are named
+  `mcp__claude_ai_Plane...`, so "handoff posted" and "item closed" were missed.
+
 ## 0.2.0
 
 - `config.example.json` at the repository root: the example the README's

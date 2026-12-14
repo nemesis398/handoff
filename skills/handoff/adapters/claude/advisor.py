@@ -55,6 +55,9 @@ TOOL_SHARE = 0.5
 # by convention, and a Plane item name is not capped at all.
 HINT_CHARS = 60
 
+# A local MCP server for Plane, and the connector of claude.ai.
+PLANE_TOOLS = ("mcp__plane", "mcp__claude_ai_Plane")
+
 # Every command below has to stand where a command starts: at the beginning, or
 # after `&&`, `;`, `|`, a parenthesis or a newline. Anything looser matches a
 # session that greps for these commands or reads the scripts, which is what a
@@ -261,7 +264,7 @@ def _signals(use: dict, result: dict | None, parent_id: str):
             yield "step", "todo step done", ""
         return
 
-    if not name.startswith("mcp__plane") or output.lstrip().startswith("Error"):
+    if not name.startswith(PLANE_TOOLS) or output.lstrip().startswith("Error"):
         return
     target = args.get("workitem_id")
     is_parent = bool(parent_id) and target == parent_id
