@@ -1,13 +1,31 @@
 # handoff
 
-A [Claude Code](https://claude.com/claude-code) skill that writes and resumes
-session handoffs on a [Plane](https://plane.so) board. The goal is a parent
-work item, the next steps are its sub-items, and the state, the files, the
-changes, the dead ends and the resume checks are one comment on the parent.
+Session handoffs on a [Plane](https://plane.so) board, so work resumes where it stopped. A skill for [Claude Code](https://claude.com/claude-code).
 
-A handoff is not a summary of the conversation. It records where the work
-stands, grounded in the output of `git status` and the tests, so that a session
-with no memory of this one can pick it up in its first minute.
+## Why
+
+A summary of a conversation records what was said. The next session needs something else: where the work stands, what was tried and failed, and how to check that this is still true.
+
+So a handoff is grounded in the output of `git status` and the tests, not in the memory of the chat. A session that knows nothing can pick it up in its first minute.
+
+## An example
+
+The goal is a parent work item, each next step is a sub-item, and the rest is one comment on the parent. An invented one:
+
+```text
+State
+  Branch feat/search at 4c1e9aa, clean. 41 tests pass, 1 is skipped on purpose:
+  it waits for the index from step 2.
+Files
+  internal/search/fold.go   folds umlauts before the comparison
+Changes made
+  4c1e9aa feat(search): fold umlauts
+Tried and failed
+  SQLite's own unicode61 tokenizer: "Muller" found "Müller", but not "Mueller".
+Resume checks
+  git log -1 --oneline
+  go test ./internal/search
+```
 
 ## What it does
 
