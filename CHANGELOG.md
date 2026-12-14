@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- The plugin's manifest names the version again. 0.2.1 still said 0.2.0, so
+  Claude Code could take it for the old one.
+
 ## 0.2.1
 
 - The hooks also see Plane through a claude.ai connector. Its tools are named
