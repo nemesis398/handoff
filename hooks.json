@@ -1,0 +1,11 @@
+{
+  "handoff": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 -B ./skills/handoff/adapters/antigravity/sessionstart.py || true",
+        "timeout": 30
+      }
+    ]
+  }
+}

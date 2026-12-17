@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- Antigravity support: a native manifest (`.antigravity-plugin/plugin.json`)
+  and a root `hooks.json` run the SessionStart adapter under `agy`, which
+  shows the board and stands down in a subagent. `handoff_state.py` takes the
+  root conversation id when `--session` is empty and no Claude session
+  variable is set. There is no Stop advice under agy, because its Stop has no
+  channel to the user, and no PreCompact.
+
 ## 0.2.2
 
 - The plugin's manifest names the version again. 0.2.1 still said 0.2.0, so

@@ -50,6 +50,38 @@ Resume checks
 The plugin registers its three hooks itself (`hooks/hooks.json`). Each one ends
 in `|| true`, so a missing or broken script never blocks a prompt.
 
+## Antigravity
+
+Install with the Antigravity CLI:
+
+```text
+agy plugin install https://github.com/nemesis398/handoff
+```
+
+The plugin ships its native manifest (`.antigravity-plugin/plugin.json`) and
+its own root `hooks.json`, so Antigravity runs the Antigravity adapter in
+`skills/handoff/adapters/antigravity/` and never imports the Claude hooks:
+nothing runs twice.
+
+- **`SessionStart`** shows the board the same way as in Claude Code, and
+  injects nothing in a subagent.
+- **`claim` and `release`** work from Antigravity's shell: when `--session` is
+  empty and no Claude session variable is set, `handoff_state.py` uses
+  `ANTIGRAVITY_ROOT_CONVERSATION_ID`, else `ANTIGRAVITY_CONVERSATION_ID`.
+- **Skill paths**: Antigravity leaves `CLAUDE_SKILL_DIR` empty, so put the
+  absolute path of the skill's directory wherever a command names
+  `${CLAUDE_SKILL_DIR}`.
+- **No `Stop` hook**: Antigravity's Stop has no channel to the user, and its
+  only text reply would make the agent act on advice meant for the user.
+- **`PreCompact`** has no counterpart, so the hook that resets the high-water
+  mark before a compaction does not run there.
+- **`SessionStart` has no source**, so every start is treated as a startup
+  start. The newest handoff comment fetched after a compaction in Claude Code
+  is not fetched in Antigravity.
+
+The hook reads the same `HANDOFF_CONFIG`, `PLANE_MCP_URL`, `PLANE_API_TOKEN`
+and `HANDOFF_DISABLED` variables as in Claude Code.
+
 ## What it needs
 
 - **`python3`** on the `PATH`.
