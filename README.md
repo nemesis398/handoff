@@ -59,28 +59,23 @@ agy plugin install https://github.com/nemesis398/handoff
 ```
 
 The plugin ships its native manifest (`.antigravity-plugin/plugin.json`) and
-its own `hooks.json`, so Antigravity runs the Antigravity adapters in
+its own root `hooks.json`, so Antigravity runs the Antigravity adapter in
 `skills/handoff/adapters/antigravity/` and never imports the Claude hooks:
-nothing runs twice. The skill works as it does in Claude Code. `SessionStart`
-shows the board the same way. `Stop` reads the context size from the last model
-step of the Antigravity transcript and gives the compaction advice at the same
-thresholds.
+nothing runs twice.
 
-What Antigravity does not have:
-
+- **`SessionStart`** shows the board the same way as in Claude Code, and
+  injects nothing in a subagent.
+- **`claim` and `release`** work from Antigravity's shell: when `--session` is
+  empty, `handoff_state.py` uses `ANTIGRAVITY_CONVERSATION_ID`.
+- **No `Stop` hook**: Antigravity's Stop has no channel to the user, and its
+  only text reply would make the agent act on advice meant for the user.
 - **`PreCompact`** has no counterpart, so the hook that resets the high-water
-  mark before a compaction does not run there. The Stop hook still re-arms
-  itself when it sees the context drop below the mark, so the next band is not
-  lost.
+  mark before a compaction does not run there.
 - **`SessionStart` has no source**, so every start is treated as a startup
   start. The newest handoff comment fetched after a compaction in Claude Code
   is not fetched in Antigravity.
-- The **Stop reply** is `{"decision":"continue","reason": ...}`, because that
-  is the only Stop reply that carries text. It is unproven in `agy`: no capture
-  shows that reply taking effect yet, and it re-enters the agent loop instead
-  of only showing the user a note.
 
-The hooks read the same `HANDOFF_CONFIG`, `PLANE_MCP_URL`, `PLANE_API_TOKEN`
+The hook reads the same `HANDOFF_CONFIG`, `PLANE_MCP_URL`, `PLANE_API_TOKEN`
 and `HANDOFF_DISABLED` variables as in Claude Code.
 
 ## What it needs

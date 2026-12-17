@@ -6,13 +6,6 @@
         "command": "python3 -B ./skills/handoff/adapters/antigravity/sessionstart.py || true",
         "timeout": 30
       }
-    ],
-    "Stop": [
-      {
-        "type": "command",
-        "command": "python3 -B ./skills/handoff/adapters/antigravity/stop.py || true",
-        "timeout": 30
-      }
     ]
   }
 }

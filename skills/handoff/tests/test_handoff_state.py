@@ -368,10 +368,12 @@ class TestFullInjectionGivesAnInstruction(unittest.TestCase):
 
 
 class TestCli(TempState):
-    def run_cli(self, *args):
+    def run_cli(self, *args, **env_overrides):
         script = Path(hs.__file__)
+        env = subprocess_env(HANDOFF_STATE_ROOT=str(self.root / "state"),
+                             **env_overrides)
         done = subprocess.run([sys.executable, str(script), *args],
-                              capture_output=True, text=True, env=subprocess_env())
+                              capture_output=True, text=True, env=env)
         return done.returncode, done.stdout.strip()
 
     def test_paths_prints_json(self):
@@ -396,6 +398,48 @@ class TestCli(TempState):
     def test_release_without_session_is_rejected(self):
         code, _ = self.run_cli("release")
         self.assertEqual(code, 2)
+
+    def test_an_explicit_claude_session_id_wins_over_the_agy_variable(self):
+        hs.write_pointer("agy-conversation", {"identifier": "AGY-1"})
+        code, out = self.run_cli(
+            "claim", "--session", "claude-session", "--workspace", "home",
+            "--project", "u-proj", "--identifier", "PROJ-1",
+            **{"ANTIGRAVITY_CONVERSATION_ID": "agy-conversation"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(hs.read_pointer("claude-session")["identifier"],
+                         "PROJ-1")
+        self.assertEqual(hs.read_pointer("agy-conversation")["identifier"],
+                         "AGY-1")
+        code, out = self.run_cli(
+            "release", "--session", "claude-session",
+            **{"ANTIGRAVITY_CONVERSATION_ID": "agy-conversation"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(hs.read_pointer("claude-session"), {})
+        self.assertEqual(hs.read_pointer("agy-conversation")["identifier"],
+                         "AGY-1")
+
+    def test_an_empty_session_takes_the_agy_conversation_id(self):
+        code, out = self.run_cli(
+            "claim", "--session", "", "--workspace", "home", "--project", "u-proj",
+            "--identifier", "PROJ-1",
+            **{"ANTIGRAVITY_CONVERSATION_ID": "agy-conversation"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(hs.read_pointer("agy-conversation")["identifier"],
+                         "PROJ-1")
+        self.assertEqual(hs.read_pointer(""), {})
+        code, out = self.run_cli(
+            "release", "--session", "",
+            **{"ANTIGRAVITY_CONVERSATION_ID": "agy-conversation"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(hs.read_pointer("agy-conversation"), {})
+
+    def test_an_empty_session_without_the_agy_variable_is_still_rejected(self):
+        for command, args in (
+                ("claim", ("--workspace", "home", "--project", "u-proj")),
+                ("release", ())):
+            with self.subTest(command=command):
+                code, _ = self.run_cli(command, "--session", "", *args)
+                self.assertEqual(code, 2)
 
     def test_other_commands_do_not_require_session(self):
         # The requirement is scoped to claim and release, the commands that

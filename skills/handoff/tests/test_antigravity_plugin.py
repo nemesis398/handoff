@@ -39,65 +39,76 @@ class TestRootHooks(unittest.TestCase):
     def setUp(self):
         self.hooks = json.loads((ROOT / "hooks.json").read_text(encoding="utf-8"))
 
-    def test_keyed_by_plugin_name_with_sessionstart_and_stop_only(self):
+    def test_keyed_by_plugin_name_with_sessionstart_only(self):
         self.assertEqual(list(self.hooks), ["handoff"])
-        self.assertEqual(sorted(self.hooks["handoff"]), ["SessionStart", "Stop"])
+        self.assertEqual(sorted(self.hooks["handoff"]), ["SessionStart"])
 
-    def test_each_event_is_flat_and_runs_its_adapter_once(self):
-        for event, script in (("SessionStart", "sessionstart"),
-                              ("Stop", "stop")):
-            with self.subTest(event=event):
-                entries = self.hooks["handoff"][event]
-                self.assertIsInstance(entries, list)
-                self.assertEqual(len(entries), 1)
-                entry = entries[0]
-                self.assertEqual(entry.get("type"), "command")
-                self.assertEqual(
-                    entry.get("command"),
-                    "python3 -B ./skills/handoff/adapters/antigravity/"
-                    f"{script}.py || true")
-                self.assertLessEqual(entry.get("timeout", 30), 30)
-                self.assertTrue(
-                    (ROOT / "skills" / "handoff" / "adapters" / "antigravity"
-                     / f"{script}.py").is_file())
+    def test_the_event_is_flat_and_runs_its_adapter_once(self):
+        entries = self.hooks["handoff"]["SessionStart"]
+        self.assertIsInstance(entries, list)
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertEqual(entry.get("type"), "command")
+        self.assertEqual(
+            entry.get("command"),
+            "python3 -B ./skills/handoff/adapters/antigravity/sessionstart.py"
+            " || true")
+        self.assertLessEqual(entry.get("timeout", 30), 30)
+        self.assertTrue(
+            (ROOT / "skills" / "handoff" / "adapters" / "antigravity"
+             / "sessionstart.py").is_file())
 
-    def test_each_command_runs_from_the_plugin_root_and_answers_json(self):
+    def test_the_command_runs_from_the_plugin_root_and_answers_json(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = subprocess_env(HANDOFF_STATE_ROOT=os.path.join(tmp, "state"))
-            for event, fixture in (("SessionStart", "SessionStart.json"),
-                                   ("Stop", "Stop.json")):
-                with self.subTest(event=event):
-                    command = self.hooks["handoff"][event][0]["command"]
-                    done = subprocess.run(
-                        ["sh", "-c", command], cwd=ROOT,
-                        input=(FIXTURES / fixture).read_text(encoding="utf-8"),
-                        capture_output=True, text=True, env=env, timeout=60)
-                    self.assertEqual(done.returncode, 0, done.stderr)
-                    self.assertEqual(json.loads(done.stdout), {})
+            command = self.hooks["handoff"]["SessionStart"][0]["command"]
+            done = subprocess.run(
+                ["sh", "-c", command], cwd=ROOT,
+                input=(FIXTURES / "SessionStart.json").read_text(encoding="utf-8"),
+                capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(json.loads(done.stdout), {})
 
 
 class TestValidateWithAgy(unittest.TestCase):
-    def test_agy_plugin_validate_strict(self):
-        """The native plugin surface passes strict validation.
+    # Files that belong to the Claude side and are never loaded by
+    # Antigravity: its strict validator warns about both, and they stay.
+    IGNORED_WARNINGS = {"AGENTS.md", "hooks/hooks.json"}
 
-        Strict mode also warns about files Antigravity never loads: this
+    def test_agy_plugin_validate_strict_on_the_real_plugin_directory(self):
+        """The plugin directory passes strict validation.
+
+        Strict mode fails on warnings, and two of them are expected: the
         repository's AGENTS.md (plugins load rules only from rules/) and the
-        Claude hooks/hooks.json. Both belong to the Claude side and stay, so
-        the test validates a copy without those two paths, the tree Antigravity
-        actually reads: the manifest, the root hooks.json and the skills.
+        Claude hooks/hooks.json (plugins read hooks only from the root
+        hooks.json). Both belong to the Claude side and stay. Any other error
+        or warning fails this test, and the validator must still see one hook
+        and one skill.
         """
         agy = shutil.which("agy")
         if not agy:
             self.skipTest("agy is not on PATH; the strict validation runs where it exists")
-        with tempfile.TemporaryDirectory() as tmp:
-            staged = Path(tmp) / "handoff"
-            shutil.copytree(ROOT, staged, ignore=shutil.ignore_patterns(
-                ".git", ".worktrees", "AGENTS.md", "hooks"))
-            done = subprocess.run(
-                [agy, "plugin", "validate", "--strict", str(staged)],
-                capture_output=True, text=True, timeout=60)
-        self.assertEqual(done.returncode, 0,
+        done = subprocess.run(
+            [agy, "plugin", "validate", "--strict", "--json", "."],
+            cwd=ROOT, capture_output=True, text=True, timeout=60)
+        try:
+            report = json.loads(done.stdout)
+        except ValueError:
+            self.fail(f"agy plugin validate did not print JSON\n"
+                      f"stdout:\n{done.stdout}\nstderr:\n{done.stderr}")
+        self.assertIsInstance(report, dict)
+        findings = report.get("findings") or []
+        unexpected = [
+            finding for finding in findings
+            if finding.get("severity") == "error"
+            or (finding.get("severity") == "warning"
+                and finding.get("file") not in self.IGNORED_WARNINGS)
+        ]
+        self.assertEqual(unexpected, [],
                          f"stdout:\n{done.stdout}\nstderr:\n{done.stderr}")
+        components = report.get("components") or {}
+        self.assertEqual(components.get("hooks"), 1)
+        self.assertEqual(components.get("skills"), 1)
 
 
 class TestReadme(unittest.TestCase):
@@ -107,8 +118,10 @@ class TestReadme(unittest.TestCase):
         section = text.split("## Antigravity", 1)[1].split("\n## ", 1)[0]
         self.assertIn("agy plugin install https://github.com/nemesis398/handoff",
                       section)
+        self.assertIn("ANTIGRAVITY_CONVERSATION_ID", section)
+        self.assertIn("Stop", section)
         self.assertIn("PreCompact", section)
-        self.assertIn("unproven", section)
+        self.assertNotIn("unproven", section)
 
 
 if __name__ == "__main__":

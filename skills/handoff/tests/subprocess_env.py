@@ -48,5 +48,9 @@ def subprocess_env(disabled: bool = False, **overrides: str) -> dict:
     # No skill values but the ones a test hands in: the real file would make
     # a driven adapter read the developer's own board layout.
     env["HANDOFF_CONFIG"] = os.devnull + ".absent"
+    # Antigravity's shell sets this in every child, and handoff_state.py would
+    # use it when a test gave no --session: blank it so a test under agy runs
+    # the same way as one outside it, unless an override sets it explicitly.
+    env.pop("ANTIGRAVITY_CONVERSATION_ID", None)
     env.update(overrides)
     return env
