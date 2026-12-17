@@ -50,6 +50,39 @@ Resume checks
 The plugin registers its three hooks itself (`hooks/hooks.json`). Each one ends
 in `|| true`, so a missing or broken script never blocks a prompt.
 
+## Antigravity
+
+Install with the Antigravity CLI:
+
+```text
+agy plugin install https://github.com/nemesis398/handoff
+```
+
+The plugin ships its native manifest (`.antigravity-plugin/plugin.json`) and
+its own `hooks.json`, so Antigravity runs the Antigravity adapters in
+`skills/handoff/adapters/antigravity/` and never imports the Claude hooks:
+nothing runs twice. The skill works as it does in Claude Code. `SessionStart`
+shows the board the same way. `Stop` reads the context size from the last model
+step of the Antigravity transcript and gives the compaction advice at the same
+thresholds.
+
+What Antigravity does not have:
+
+- **`PreCompact`** has no counterpart, so the hook that resets the high-water
+  mark before a compaction does not run there. The Stop hook still re-arms
+  itself when it sees the context drop below the mark, so the next band is not
+  lost.
+- **`SessionStart` has no source**, so every start is treated as a startup
+  start. The newest handoff comment fetched after a compaction in Claude Code
+  is not fetched in Antigravity.
+- The **Stop reply** is `{"decision":"continue","reason": ...}`, because that
+  is the only Stop reply that carries text. It is unproven in `agy`: no capture
+  shows that reply taking effect yet, and it re-enters the agent loop instead
+  of only showing the user a note.
+
+The hooks read the same `HANDOFF_CONFIG`, `PLANE_MCP_URL`, `PLANE_API_TOKEN`
+and `HANDOFF_DISABLED` variables as in Claude Code.
+
 ## What it needs
 
 - **`python3`** on the `PATH`.
