@@ -676,11 +676,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     # Antigravity's shell expands "${CLAUDE_SESSION_ID}" to nothing, so the
-    # skill's --session arrives as "". ANTIGRAVITY_CONVERSATION_ID names the
-    # session there; an explicit --session still wins. This covers claim,
-    # release and any other subcommand that later reads --session.
-    if not args.session:
-        args.session = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "")
+    # skill's --session arrives as "". Under Antigravity the claim belongs to
+    # the root conversation, the id SessionStart reads, so a subagent's claim
+    # lands under its root. The fallback applies only when no Claude session
+    # variable is set: in a Claude Code session an empty --session stays an
+    # error. An explicit --session always wins.
+    if not args.session and not (
+            os.environ.get("CLAUDECODE")
+            or os.environ.get("CLAUDE_CODE_SESSION_ID")):
+        args.session = (os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID")
+                        or os.environ.get("ANTIGRAVITY_CONVERSATION_ID", ""))
 
     # claim and release write a session-keyed file, and pointer_file falls
     # back to "unknown" without a session, so two sessions claiming without

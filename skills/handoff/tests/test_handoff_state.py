@@ -433,6 +433,39 @@ class TestCli(TempState):
         self.assertEqual(code, 0, out)
         self.assertEqual(hs.read_pointer("agy-conversation"), {})
 
+    def test_a_subagent_claims_under_the_root_conversation_id(self):
+        code, out = self.run_cli(
+            "claim", "--session", "", "--workspace", "home", "--project", "u-proj",
+            "--identifier", "PROJ-1",
+            **{"ANTIGRAVITY_ROOT_CONVERSATION_ID": "root-conversation",
+               "ANTIGRAVITY_CONVERSATION_ID": "subagent-conversation"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(hs.read_pointer("root-conversation")["identifier"],
+                         "PROJ-1")
+        self.assertEqual(hs.read_pointer("subagent-conversation"), {})
+
+    def test_a_main_session_claims_under_the_conversation_id(self):
+        code, out = self.run_cli(
+            "claim", "--session", "", "--workspace", "home", "--project", "u-proj",
+            "--identifier", "PROJ-1",
+            **{"ANTIGRAVITY_ROOT_CONVERSATION_ID": "conversation",
+               "ANTIGRAVITY_CONVERSATION_ID": "conversation"})
+        self.assertEqual(code, 0, out)
+        self.assertEqual(hs.read_pointer("conversation")["identifier"], "PROJ-1")
+
+    def test_a_claude_session_variable_disables_the_agy_fallback(self):
+        for name in ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID"):
+            with self.subTest(variable=name):
+                code, _ = self.run_cli(
+                    "claim", "--session", "", "--workspace", "home",
+                    "--project", "u-proj",
+                    **{name: "claude-session",
+                       "ANTIGRAVITY_ROOT_CONVERSATION_ID": "root-conversation",
+                       "ANTIGRAVITY_CONVERSATION_ID": "conversation"})
+                self.assertEqual(code, 2)
+                self.assertEqual(hs.read_pointer("root-conversation"), {})
+                self.assertEqual(hs.read_pointer("conversation"), {})
+
     def test_an_empty_session_without_the_agy_variable_is_still_rejected(self):
         for command, args in (
                 ("claim", ("--workspace", "home", "--project", "u-proj")),

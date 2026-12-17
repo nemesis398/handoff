@@ -16,6 +16,10 @@ allowed-tools: 'Bash(python3 -B "${CLAUDE_SKILL_DIR}/scripts/skill_values.py" re
 
 !`python3 -B "${CLAUDE_SKILL_DIR}/scripts/skill_values.py" render`
 
+Under Antigravity `${CLAUDE_SKILL_DIR}` is empty and the line above does not
+run: replace it with the absolute path of this skill's directory, here and in
+every command below.
+
 A handoff is not a summary of the conversation. It is a description of where
 the work stands, written so that a session with no memory of this one can pick
 it up and be useful in its first minute.

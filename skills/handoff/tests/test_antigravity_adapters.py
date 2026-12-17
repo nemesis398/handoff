@@ -30,16 +30,37 @@ def load_common():
     """Load adapters/antigravity/_common.py without importing it as `_common`.
 
     test_claude_adapters.py imports the Claude module by that name; loading
-    this one under a private name keeps the two test files independent.
+    this one under a private name keeps the two test files independent. The
+    module is registered under its own private name, as an import would be,
+    because claude_module looks itself up in sys.modules.
     """
     spec = importlib.util.spec_from_file_location(
         "handoff_antigravity_common_under_test", ADAPTERS / "_common.py")
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
 ag = load_common()
+
+
+def load_sessionstart(common):
+    """Load adapters/antigravity/sessionstart.py bound to `common`."""
+    saved = sys.modules.get("_common")
+    sys.modules["_common"] = common
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "handoff_antigravity_sessionstart_under_test",
+            ADAPTERS / "sessionstart.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        if saved is None:
+            sys.modules.pop("_common", None)
+        else:
+            sys.modules["_common"] = saved
+    return module
 
 
 def fixture(name, **overrides):
@@ -246,6 +267,76 @@ class TestSessionStartAdapter(AdapterCase):
         got = hs.read_standdown(str(self.repo))
         self.assertEqual(got["adapter"], "sessionstart")
         self.assertEqual(got["reason"], "disabled")
+
+
+class TestClaudeModuleDelegation(unittest.TestCase):
+    def test_a_privately_loaded_common_still_gets_the_antigravity_reply(self):
+        sessionstart = ag.claude_module("sessionstart")
+        self.assertIs(sessionstart._common, ag)
+        self.assertEqual(
+            sessionstart._common.emit("SessionStart", "hello"),
+            {"injectSteps": [{"userMessage": "hello"}]})
+
+
+class TestClaimAndSessionStartAgreeOnTheKey(AdapterCase):
+    """The claim key and the SessionStart pointer read are the same id.
+
+    Claim runs through the CLI with Antigravity's environment. SessionStart
+    runs the adapter handler in process with plane stubbed.
+    """
+
+    ROOT = "22222222-2222-2222-2222-222222222222"
+    OTHER = "33333333-3333-3333-3333-333333333333"
+
+    def setUp(self):
+        super().setUp()
+        import plane
+        self.addCleanup(setattr, plane, "open_items", plane.open_items)
+        self.addCleanup(setattr, plane, "newest_comment", plane.newest_comment)
+        plane.open_items = lambda *a, **k: [{"name": "x", "state_name": "Todo"}]
+        plane.newest_comment = lambda *a, **k: None
+        self.projects = self.layout()
+        previous = os.environ.get("HANDOFF_PROJECTS")
+        os.environ["HANDOFF_PROJECTS"] = self.projects
+        self.addCleanup(self._restore_projects, previous)
+        self.sessionstart = load_sessionstart(ag)
+
+    def _restore_projects(self, previous):
+        if previous is None:
+            os.environ.pop("HANDOFF_PROJECTS", None)
+        else:
+            os.environ["HANDOFF_PROJECTS"] = previous
+
+    def claim(self, root, conversation):
+        env = dict(self.env, HANDOFF_PROJECTS=self.projects,
+                   ANTIGRAVITY_ROOT_CONVERSATION_ID=root,
+                   ANTIGRAVITY_CONVERSATION_ID=conversation)
+        done = subprocess.run(
+            [sys.executable, "-B", str(SKILL / "scripts" / "handoff_state.py"),
+             "claim", "--session", "", "--workspace", "home",
+             "--project", "u-proj", "--parent", "p1",
+             "--identifier", "PROJ-11"],
+            capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def text_for(self, conversation, root):
+        payload = fixture("SessionStart.json", cwd=str(self.repo),
+                          conversationId=conversation,
+                          rootConversationId=root)
+        reply = self.sessionstart.handle(payload)
+        self.assertIsInstance(reply, dict)
+        return reply["injectSteps"][0]["userMessage"]
+
+    def test_the_claimed_stream_is_active_in_sessionstart(self):
+        self.claim(self.ROOT, self.ROOT)
+        text = self.text_for(self.ROOT, self.ROOT)
+        self.assertIn("Active stream: PROJ-11", text)
+
+    def test_another_conversation_sees_the_most_recently_claimed_stream(self):
+        self.claim(self.ROOT, self.ROOT)
+        text = self.text_for(self.OTHER, self.OTHER)
+        self.assertIn("PROJ-11 is the one most recently claimed", text)
+        self.assertNotIn("Active stream", text)
 
 
 if __name__ == "__main__":

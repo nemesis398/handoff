@@ -66,7 +66,11 @@ nothing runs twice.
 - **`SessionStart`** shows the board the same way as in Claude Code, and
   injects nothing in a subagent.
 - **`claim` and `release`** work from Antigravity's shell: when `--session` is
-  empty, `handoff_state.py` uses `ANTIGRAVITY_CONVERSATION_ID`.
+  empty and no Claude session variable is set, `handoff_state.py` uses
+  `ANTIGRAVITY_ROOT_CONVERSATION_ID`, else `ANTIGRAVITY_CONVERSATION_ID`.
+- **Skill paths**: Antigravity leaves `CLAUDE_SKILL_DIR` empty, so put the
+  absolute path of the skill's directory wherever a command names
+  `${CLAUDE_SKILL_DIR}`.
 - **No `Stop` hook**: Antigravity's Stop has no channel to the user, and its
   only text reply would make the agent act on advice meant for the user.
 - **`PreCompact`** has no counterpart, so the hook that resets the high-water

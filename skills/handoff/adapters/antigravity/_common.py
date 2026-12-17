@@ -24,16 +24,17 @@ import handoff_state as hs  # noqa: E402
 
 
 def disabled() -> bool:
-    """The kill switch. HANDOFF_DISABLED=1 and nothing else means off."""
-    return os.environ.get("HANDOFF_DISABLED") == "1"
+    """The kill switch, read from the Claude module. Fails open if it cannot load."""
+    try:
+        return bool(claude_module("_common").disabled())
+    except Exception:
+        return False
 
 
 def log(message: str) -> None:
+    """Write to the exception log through the Claude module, fail open."""
     try:
-        target = hs.state_root() / "handoff.log"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("a", encoding="utf-8") as fh:
-            fh.write(message.rstrip() + "\n")
+        claude_module("_common").log(message)
     except Exception:
         pass
 
@@ -91,22 +92,32 @@ def claude_module(name: str):
 
     The hook logic lives once in adapters/claude/, over the shared scripts/.
     This adapter translates Antigravity's input and reply and calls that same
-    body, the way the shim runs a Claude hook in Antigravity. The loaded
-    module's `import _common` resolves to this module, so its emit uses
-    Antigravity's shape.
+    body, the way the shim runs a Claude hook in Antigravity. While the module
+    executes, `sys.modules["_common"]` is this module, so its `import _common`
+    and `from _common import hs` resolve here and its emit uses Antigravity's
+    shape. A module is cached only after it executes cleanly.
     """
     if name in _CLAUDE_MODULES:
         return _CLAUDE_MODULES[name]
+    this = sys.modules.get(__name__)
+    if this is None:
+        raise ImportError("antigravity _common is not registered in sys.modules")
     claude_dir = Path(__file__).resolve().parents[1] / "claude"
-    if str(claude_dir) not in sys.path:
-        sys.path.insert(0, str(claude_dir))
     path = claude_dir / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"_handoff_claude_{name}", path)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {path}")
     module = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get("_common")
+    sys.modules["_common"] = this
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        if previous is None:
+            sys.modules.pop("_common", None)
+        else:
+            sys.modules["_common"] = previous
     _CLAUDE_MODULES[name] = module
-    spec.loader.exec_module(module)
     return module
 
 
