@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_left
 
 # A constant and a string test, no transport: the caller has already put
 # scripts/ on sys.path, stop.py through _common and a project's own hook by hand.
@@ -63,12 +64,118 @@ PLANE_TOOLS = ("mcp__plane", "mcp__claude_ai_Plane")
 # after `&&`, `;`, `|`, a parenthesis or a newline. Anything looser matches a
 # session that greps for these commands or reads the scripts, which is what a
 # session working on them does all day.
-AT_COMMAND = r"(?:^|[;&|(\n])\s*"
+AT_COMMAND = r"(?:^|[;&|(\n])[^\S\n]*"
+
+# The text in a command that the patterns below must not read. The journal
+# plugin's hook holds the same, because a plugin installs alone.
+_IN_CODE = re.compile(r"""\\.|'[^']*'|"|\$\(\(|[()`\n]|\#|<<<|<<""", re.S)
+_IN_QUOTE = re.compile(r"""\\.|"|\$\(\(|\$\(|`|[;&|(\n]""", re.S)
+_HEREDOC_END = re.compile(r"""(-?)[ \t]*(?:\\?([\w.+-]+)|'([^'\n]+)'|"([^"\n]+)")""")
+_PAREN = re.compile(r"[()]")
+_NOT_NEWLINE = re.compile(r"[^\n]")
+
+
+def _quiet(text: str) -> str:
+    """`text` in quotes, without the signs after which a command starts."""
+    return re.sub(r"[;&|(]", "_", text).replace("\n", " ")
+
+
+def _heredoc_lines(command: str) -> dict[tuple[bool, str], list[tuple[int, int]]]:
+    """Where each line stands, by whether tabs lead it and what follows them."""
+    lines: dict[tuple[bool, str], list[tuple[int, int]]] = {}
+    at = 0
+    for line in command.split("\n"):
+        bare = line.lstrip("\t")
+        lines.setdefault((bare != line, bare), []).append((at, at + len(line)))
+        at += len(line) + 1
+    return lines
+
+
+def _read_shell(command: str, quotes: bool) -> str:
+    """`command` with blanks for the text of each heredoc and, with `quotes`,
+    without what only looks like a command in quotes and comments.
+
+    Follows quotes, substitutions and continued lines as the shell does, and
+    each character keeps its place. A heredoc without its end stays, and so do
+    quotes that do not close.
+    """
+    out = list(command)
+    lines = None
+    stack = ["("]  # what is open: a "(" or a "`" holds code, a '"' text
+    heredocs: list[tuple[str, bool]] = []  # opened on this line
+    at = 0
+    while found := (_IN_QUOTE if stack[-1] == '"' else _IN_CODE).search(command, at):
+        start, at = found.span()
+        sign = found[0]
+        if sign == "$((":
+            depth = 2
+            while depth and (paren := _PAREN.search(command, at)):
+                depth += 1 if paren[0] == "(" else -1
+                at = paren.end()
+        elif sign == "`":
+            if stack[-1] == "`":
+                stack.pop()
+            else:
+                stack.append("`")
+        elif stack[-1] == '"':
+            if sign == '"':
+                stack.pop()
+            elif sign == "$(":
+                stack.append("(")
+            elif quotes:
+                out[start:at] = _quiet(sign)
+        elif sign == '"' or sign == "(":
+            stack.append(sign)
+        elif sign == ")":
+            if len(stack) > 1 and stack[-1] == "(":
+                stack.pop()
+        elif sign[0] == "'" or sign[0] == "\\":
+            if quotes:
+                out[start:at] = "  " if sign == "\\\n" else _quiet(sign)
+        elif sign == "#":
+            if start == 0 or command[start - 1] in " \t\n;&|()":
+                end = command.find("\n", start)
+                at = len(command) if end < 0 else end
+                if quotes:
+                    out[start:at] = " " * (at - start)
+        elif sign == "<<":
+            if end := _HEREDOC_END.match(command, at):
+                heredocs.append((end[2] or end[3] or end[4], bool(end[1])))
+                at = end.end()
+        elif sign == "\n" and heredocs:
+            if lines is None:
+                lines = _heredoc_lines(command)
+            text = at
+            for word, tabs in heredocs:
+                ends = [places[i] for key in ((False, word), (True, word))[:1 + tabs]
+                        if (places := lines.get(key))
+                        and (i := bisect_left(places, (text, 0))) < len(places)]
+                if ends:
+                    at = min(ends)[1]
+                    out[text:at] = _NOT_NEWLINE.sub(" ", command[text:at])
+                    text = at + 1
+            heredocs = []
+    if quotes and ('"' in stack or "`" in stack):
+        return _read_shell(command, False)
+    return "".join(out)
+
+
+def without_heredocs(command: str) -> str:
+    """`command` with blanks for the text and the end of each heredoc."""
+    return _read_shell(command, False)
+
+
+def commands_of(command: str) -> str:
+    """`command` without the text that only looks like a command: in a
+    heredoc, in a comment, in quotes. What a quoted substitution runs stays."""
+    return _read_shell(command, True)
+
+
 # `git commit`, and the same with global options in front of it, `git -C dir
 # commit` being the form a session uses outside its own directory. `git log
 # --grep commit` does not match: the word has to be the subcommand.
 GIT_COMMIT = re.compile(
-    AT_COMMAND + r"git(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b")
+    AT_COMMAND + r"git(?:\s+-[Cc]\s+\S+|\s+(?!-[Cc]\s)--?\w[\w-]*(?:=\S+)?)*\s+commit\b")
 # What git prints for a commit it made: "[main 1a2b3c4] subject", with
 # "(root-commit)" or "detached HEAD" possibly inside the brackets.
 COMMIT_LINE = re.compile(r"^\[[^\]\n]*\s([0-9a-f]{7,40})\]\s+(.+)$", re.M)
@@ -87,7 +194,7 @@ COMMIT_FAILED = ("fatal:", "nothing to commit", "nothing added to commit",
 # vault through instead of `git commit`. Its message is the first word,
 # quoted or bare. It may answer that a server queued the commit, with no
 # sha, so the message comes from the command.
-VAULT_COMMIT = re.compile(AT_COMMAND + r"vault-commit\s+(?:(['\"])([^\n]*?)\1|([^\s'\"]+))")
+VAULT_COMMIT = re.compile(AT_COMMAND + r"vault-commit\s+(?:(['\"])((?:\\.|[^\\\n])*?)\1|([^\s'\"]+)|['\"])")
 
 # The two skills' scripts, run the way their SKILL.md files run them, with the
 # verb right after the script. The interpreter may be named by a path, such
@@ -97,9 +204,9 @@ VAULT_COMMIT = re.compile(AT_COMMAND + r"vault-commit\s+(?:(['\"])([^\n]*?)\1|([
 def _script_run(*runs: tuple[str, str]) -> re.Pattern:
     called = "|".join(rf"{script}\.py[\"']?\s+{verb}" for script, verb in runs)
     return re.compile(
-        AT_COMMAND + r"(?:(?:\w+=\S*|env|timeout\s+\d\S*)\s+)*"
-        r"(?:\S*python3?(?:\s+-\S+)*\s+)?"
-        rf"(?:\"[^\"\n]*|'[^'\n]*|\S*)(?:{called})\b")
+        AT_COMMAND + r"(?:(?:\w+=[^\s;&|]*|env|timeout[^\S\n]+\d\S*)[^\S\n]+)*"
+        r"(?:[^\s;&|]*python3?(?:\s+-\S+)*\s+)?"
+        rf"(?:\"[^\"\n]*|'[^'\n]*|[^\s;&|]*)(?:{called})\b")
 
 
 JOURNAL = _script_run(("session_note", "write"), ("log_note", "add"))
@@ -218,6 +325,24 @@ def _commit(command: str, output: str) -> tuple[str, str]:
     return "", ""
 
 
+def _vault_subject(command: str, vault: re.Match) -> str:
+    """The subject of a `vault-commit`, "" when only running it would tell.
+
+    `vault` is the match in commands_of(command). The message comes from the
+    command itself, where nothing is blanked.
+    """
+    start, end = vault.span(2 if vault.group(1) else 3)
+    message = command[start:end].strip() if start >= 0 else "$("
+    if message.startswith("$("):
+        hit = HEREDOC.search(command, vault.start())
+        return hit.group(1).strip() if hit else ""
+    if message.startswith("$"):
+        return ""
+    if vault.group(1) == '"':
+        message = re.sub(r'\\(["\\$`])', r"\1", message)
+    return message.split("\n")[0]
+
+
 def _plane_result(output: str) -> dict:
     try:
         loaded = json.loads(output)
@@ -245,20 +370,21 @@ def _signals(use: dict, result: dict | None, parent_id: str):
 
     if name == "Bash":
         command = str(args.get("command", ""))
-        if JOURNAL.search(command):
+        runs = commands_of(command)
+        if JOURNAL.search(runs):
             yield "finished", "journal entry written", ""
-        if RELEASE.search(command):
+        if RELEASE.search(runs):
             yield "closed", "stream released", ""
-        elif CLAIM.search(command):
+        elif CLAIM.search(runs):
             claimed = IDENTIFIER.search(command)
             yield ("finished",
                    f"switched to {claimed.group(1)}" if claimed else "new stream claimed",
                    "")
-        vault = VAULT_COMMIT.search(command)
-        if (GIT_COMMIT.search(command) or vault) and not any(m in output for m in COMMIT_FAILED):
+        vault = VAULT_COMMIT.search(runs)
+        if (GIT_COMMIT.search(runs) or vault) and not any(m in output for m in COMMIT_FAILED):
             sha, subject = _commit(command, output)
-            if not subject and vault:
-                subject = (vault.group(2) or vault.group(3) or "").strip()
+            if vault and not sha:
+                subject = _vault_subject(command, vault) or subject
             subject = _clip(subject)
             label = " ".join(part for part in ("commit", sha, subject) if part)
             yield "step", label, subject

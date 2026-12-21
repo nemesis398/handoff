@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -326,10 +327,66 @@ class TestOtherSignals(unittest.TestCase):
                         "python3 -B log_note.py --help",
                         "python3 -B log_note.py write",
                         "python3 -B session_note.py add",
+                        "cat > a.md <<'EOF'\npython3 -B log_note.py add --line x\nEOF",
+                        "cat <<A - <<B\nA\npython3 -B handoff_state.py release\nB",
+                        "bash -c 'cd /x && python3 -B log_note.py add --line x'",
+                        "echo 'then run\npython3 -B handoff_state.py release'",
+                        "ls # or; python3 -B log_note.py add --line x",
+                        "cat > a.md <<EOF\ngit commit -m x\nEOF",
+                        "cat > a.md <<EOF\nvault-commit 'docs: x' a.md\nEOF",
                         "sed -n 1,50p scripts/handoff_state.py | grep claim",
                         "sed -n 1,80p scripts/handoff_state.py | grep -n release"):
             with self.subTest(command=command):
                 self.assertIsNone(found(*bash("t1", command, "79: claim release write")))
+
+    def test_a_command_behind_or_around_text_is_seen(self):
+        for command in ("cat > a <<EOF\nit's\nEOF\npython3 -B log_note.py add --line x",
+                        "\n\n  python3 -B log_note.py add --line x",
+                        "python3 -B log_note.py \\\n  add --line x",
+                        'out="$(python3 -B "/p/log_note.py" add --line x)"',
+                        'out="$(cd "$d" && python3 -B log_note.py add --line x)"',
+                        "cat <<EOF \\\n && python3 -B log_note.py add --line x\nit's\nEOF",
+                        "# fill <<EOF\npython3 -B log_note.py add --line x\nEOF",
+                        "python3 -B log_note.py add --line \"$(cat <<'EOF'\nit's\nEOF\n)\""):
+            with self.subTest(command=command):
+                self.assertEqual(found(*bash("t1", command, "ok"))["kind"], "finished")
+
+    def test_a_vault_commit_keeps_its_message_as_it_is_written(self):
+        got = found(*bash("t1", 'cd /v; vault-commit "docs(vault): a; b" n.md', "queued"))
+        self.assertEqual(got["commit"], "docs(vault): a; b")
+
+    def test_a_vault_commit_with_a_body_is_seen_and_named_by_its_subject(self):
+        got = found(*bash("t1", "python3 - <<'E'\nimport re\nE\n"
+                          'vault-commit "docs: x\n\nCo-Authored-By: C <c@example.org>" n.md', "queued"))
+        self.assertEqual((got["kind"], got["commit"]), ("step", "docs: x"))
+
+    def test_a_vault_commit_is_named_however_its_message_is_written(self):
+        for command, subject in (
+                ('vault-commit "docs: \\"x\\" y" n.md', 'docs: "x" y'),
+                ('vault-commit "docs: \\`x\\` y\n\nWhy; and how." n.md', "docs: `x` y"),
+                ("python3 - <<'E'\nimport re\nE\nvault-commit \"$(cat <<'EOF'\ndocs: x\n\nWhy.\nEOF\n)\" n.md",
+                 "docs: x"),
+                ("m=$(cat <<'EOF'\ndocs: x\nEOF\n)\nvault-commit \"$m\" n.md", "docs: x"),
+                ("vault-commit docs:x n.md", "docs:x")):
+            with self.subTest(command=command):
+                self.assertEqual(found(*bash("t1", command, "queued"))["commit"], subject)
+
+    def test_a_vault_commit_whose_message_is_a_variable_falls_back(self):
+        got = found(*bash("t1", 'vault-commit "$m" n.md', "[main 1a2b3c4] docs: y"))
+        self.assertEqual(got["commit"], "docs: y")
+
+    def test_a_long_command_is_read_in_no_time(self):
+        # Each of these took time by the square of its length.
+        for name, command in {"blank lines": "\n" * 60_000,
+                              "shifts": "cout << a << b;\n" * 12_000,
+                              "assignments": "A=1\n" * 40_000,
+                              "ends": "x=1;y=2;" * 20_000,
+                              "openers": "cat <<A <<B\nA\n" * 12_000,
+                              "options": "git" + " --aa -c" * 4_000 + " log"}.items():
+            with self.subTest(name):
+                start = time.monotonic()
+                self.assertIsNone(found(*bash("t1", command, "ok")))
+                self.assertLess(time.monotonic() - start, 5)
 
     def test_a_completed_todo_step_is_a_step(self):
         records = [use("t1", "TaskUpdate", taskId="1", status="completed"), result("t1", "ok")]
