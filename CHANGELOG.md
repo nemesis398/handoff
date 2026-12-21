@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.2
+
+- The compaction advisor sees a `vault-commit` whose message has a body, and
+  names it by its subject. Before, only a message of one line counted.
+- It no longer takes a mention of a command for a run of it. It follows
+  quotes, substitutions, comments and heredocs as the shell does, so a line in
+  a heredoc or in a commit message does not count.
+- What another shell runs does not count either: `bash -c '...'`,
+  `xargs sh -c '...'`, `git rebase --exec '...'`, or a script that is written
+  to a file first.
+- It reads a long command in no time. One with 20 KB of blank lines took 46
+  seconds, and each further option of `git` could double the time.
+
 ## 0.3.1
 
 - The compaction advisor takes `log_note.py add` as a journal entry, like
