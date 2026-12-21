@@ -147,8 +147,9 @@ failed, and judge each candidate by its four tests. Name each with the one-line
 description you would give it, marked Recommended or Not recommended with a
 one-line reason, and let the user (`user.name` in Values) approve or reject
 each. Write an approved one through `ai-memory`, and put the rest under the
-session note's *Memory candidates*, or list them in your reply when there is no
-session note. Anything promoted comes out of the handoff, which keeps the
+session note's *Memory candidates*. Where the `journal` skill keeps a log
+instead, each becomes a log line that starts with `Memory candidate:`. With
+neither, list them in your reply. Anything promoted comes out of the handoff, which keeps the
 handoff about the work rather than about the world.
 
 Say which item the handoff went to. Do not summarize it back; it was just

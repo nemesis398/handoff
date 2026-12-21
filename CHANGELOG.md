@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+- The compaction advisor takes `log_note.py add` as a journal entry, like
+  `session_note.py write`. It is the `journal` skill's writer where that skill
+  keeps a log instead of session notes. The skill puts a memory candidate
+  there as a log line that starts with `Memory candidate:`.
+- The advisor sees the skills' scripts when their path is quoted, as the
+  `SKILL.md` files of the plugins write it, and behind `env`, an assignment or
+  `timeout`. Before, a session that used the documented command got no advice.
+
 ## 0.3.0
 
 - Antigravity support: a native manifest (`.antigravity-plugin/plugin.json`)

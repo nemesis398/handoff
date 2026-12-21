@@ -22,9 +22,10 @@ that is in the tail anyway, and each is unambiguous about what happened:
   finished stream.
 - A todo step completed with TaskUpdate. TodoWrite is not read: sessions
   track their steps with TaskUpdate.
-- A journal entry, which is a session note in a notes vault's AI/sessions/, a
-  stream released or claimed, or a handoff posted to the claimed parent. These
-  say the work, not just a step, has ended or changed.
+- A journal entry, which is a session note in a notes vault's AI/sessions/ or
+  a line that `log_note.py add` puts in its log, a stream released or claimed,
+  or a handoff posted to the claimed parent. These say the
+  work, not just a step, has ended or changed.
   A handoff is a comment that opens with `plane.HANDOFF_MARKER`. Any other
   comment on the parent is not one: a project with its own Plane hooks may
   want an evidence comment on its active item the moment work starts.
@@ -90,11 +91,20 @@ VAULT_COMMIT = re.compile(AT_COMMAND + r"vault-commit\s+(?:(['\"])([^\n]*?)\1|([
 
 # The two skills' scripts, run the way their SKILL.md files run them, with the
 # verb right after the script. The interpreter may be named by a path, such
-# as the Nix store path of a python3.
-SCRIPT = AT_COMMAND + r"(?:\S*python3?(?:\s+-\S+)*\s+)?\S*"
-JOURNAL = re.compile(SCRIPT + r"session_note\.py\s+write\b")
-RELEASE = re.compile(SCRIPT + r"handoff_state\.py\s+release\b")
-CLAIM = re.compile(SCRIPT + r"handoff_state\.py\s+claim\b")
+# as the Nix store path of a python3, and the script's path may be quoted, as
+# a plugin's SKILL.md writes it. In front may stand environment assignments,
+# `env` and `timeout N`. The `journal` skill's own hook reads the same forms.
+def _script_run(*runs: tuple[str, str]) -> re.Pattern:
+    called = "|".join(rf"{script}\.py[\"']?\s+{verb}" for script, verb in runs)
+    return re.compile(
+        AT_COMMAND + r"(?:(?:\w+=\S*|env|timeout\s+\d\S*)\s+)*"
+        r"(?:\S*python3?(?:\s+-\S+)*\s+)?"
+        rf"(?:\"[^\"\n]*|'[^'\n]*|\S*)(?:{called})\b")
+
+
+JOURNAL = _script_run(("session_note", "write"), ("log_note", "add"))
+RELEASE = _script_run(("handoff_state", "release"))
+CLAIM = _script_run(("handoff_state", "claim"))
 IDENTIFIER = re.compile(r"--identifier[=\s]+['\"]?([\w-]+)")
 
 # Which signal wins when one turn carries several. The stronger statement about
