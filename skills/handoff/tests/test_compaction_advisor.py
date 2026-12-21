@@ -280,6 +280,20 @@ class TestOtherSignals(unittest.TestCase):
                 self.assertEqual((got["kind"], got["hint"]),
                                  ("finished", "journal entry written"))
 
+    def test_the_forms_a_session_runs_the_scripts_in(self):
+        runs = (("journal/scripts/session_note.py", "write --title T", "finished"),
+                ("journal/scripts/log_note.py", "add --line x", "finished"),
+                ("handoff/scripts/handoff_state.py", "claim --identifier PROJ-13", "finished"),
+                ("handoff/scripts/handoff_state.py", "release --session s", "closed"))
+        forms = ('python3 -B "/p/{}" {}', "python3 -B '/p/{}' {}", 'python3 -B "/my files/{}" {}',
+                 "A=1 python3 -B /p/{} {}", 'env A=1 python3 -B "/p/{}" {}',
+                 'timeout 20 python3 -B "/p/{}" {}', 'python3 -B "/p/{}" {} && vault-commit "docs: x" n.md')
+        for script, rest, kind in runs:
+            for form in forms:
+                command = form.format(script, rest)
+                with self.subTest(command=command):
+                    self.assertEqual(found(*bash("t1", command, "ok"))["kind"], kind)
+
     def test_an_edit_to_a_session_note_finishes_the_work(self):
         records = [use("t1", "Edit", file_path="/v/AI/sessions/2026-10-17 T.md",
                        old_string="a", new_string="b"),

@@ -91,11 +91,20 @@ VAULT_COMMIT = re.compile(AT_COMMAND + r"vault-commit\s+(?:(['\"])([^\n]*?)\1|([
 
 # The two skills' scripts, run the way their SKILL.md files run them, with the
 # verb right after the script. The interpreter may be named by a path, such
-# as the Nix store path of a python3.
-SCRIPT = AT_COMMAND + r"(?:\S*python3?(?:\s+-\S+)*\s+)?\S*"
-JOURNAL = re.compile(SCRIPT + r"(?:session_note\.py\s+write|log_note\.py\s+add)\b")
-RELEASE = re.compile(SCRIPT + r"handoff_state\.py\s+release\b")
-CLAIM = re.compile(SCRIPT + r"handoff_state\.py\s+claim\b")
+# as the Nix store path of a python3, and the script's path may be quoted, as
+# a plugin's SKILL.md writes it. In front may stand environment assignments,
+# `env` and `timeout N`. The `journal` skill's own hook reads the same forms.
+def _script_run(*runs: tuple[str, str]) -> re.Pattern:
+    called = "|".join(rf"{script}\.py[\"']?\s+{verb}" for script, verb in runs)
+    return re.compile(
+        AT_COMMAND + r"(?:(?:\w+=\S*|env|timeout\s+\d\S*)\s+)*"
+        r"(?:\S*python3?(?:\s+-\S+)*\s+)?"
+        rf"(?:\"[^\"\n]*|'[^'\n]*|\S*)(?:{called})\b")
+
+
+JOURNAL = _script_run(("session_note", "write"), ("log_note", "add"))
+RELEASE = _script_run(("handoff_state", "release"))
+CLAIM = _script_run(("handoff_state", "claim"))
 IDENTIFIER = re.compile(r"--identifier[=\s]+['\"]?([\w-]+)")
 
 # Which signal wins when one turn carries several. The stronger statement about
