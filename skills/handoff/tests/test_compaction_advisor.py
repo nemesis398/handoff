@@ -271,6 +271,15 @@ class TestOtherSignals(unittest.TestCase):
                 self.assertEqual((got["kind"], got["hint"]),
                                  ("finished", "journal entry written"))
 
+    def test_a_log_line_is_a_natural_break(self):
+        for command in ('python3 -B ~/.claude/skills/journal/scripts/log_note.py add --line "x"',
+                        "cd /x && /nix/store/abc-python3/bin/python3 -B "
+                        "/s/journal/scripts/log_note.py add --line x --date 2026-10-17"):
+            with self.subTest(command=command):
+                got = found(*bash("t1", command, "/v/Log/Log 2026-10-17 – host.md"))
+                self.assertEqual((got["kind"], got["hint"]),
+                                 ("finished", "journal entry written"))
+
     def test_an_edit_to_a_session_note_finishes_the_work(self):
         records = [use("t1", "Edit", file_path="/v/AI/sessions/2026-10-17 T.md",
                        old_string="a", new_string="b"),
@@ -299,6 +308,10 @@ class TestOtherSignals(unittest.TestCase):
         # What a session working on these skills does all day.
         for command in ('grep -n "session_note.py write" SKILL.md',
                         "python3 -B session_note.py --help",
+                        'grep -n "log_note.py add" SKILL.md',
+                        "python3 -B log_note.py --help",
+                        "python3 -B log_note.py write",
+                        "python3 -B session_note.py add",
                         "sed -n 1,50p scripts/handoff_state.py | grep claim",
                         "sed -n 1,80p scripts/handoff_state.py | grep -n release"):
             with self.subTest(command=command):

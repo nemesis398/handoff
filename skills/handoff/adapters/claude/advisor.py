@@ -22,9 +22,10 @@ that is in the tail anyway, and each is unambiguous about what happened:
   finished stream.
 - A todo step completed with TaskUpdate. TodoWrite is not read: sessions
   track their steps with TaskUpdate.
-- A journal entry, which is a session note in a notes vault's AI/sessions/, a
-  stream released or claimed, or a handoff posted to the claimed parent. These
-  say the work, not just a step, has ended or changed.
+- A journal entry, which is a session note in a notes vault's AI/sessions/ or
+  a line that `log_note.py add` puts in its log, a stream released or claimed,
+  or a handoff posted to the claimed parent. These say the
+  work, not just a step, has ended or changed.
   A handoff is a comment that opens with `plane.HANDOFF_MARKER`. Any other
   comment on the parent is not one: a project with its own Plane hooks may
   want an evidence comment on its active item the moment work starts.
@@ -92,7 +93,7 @@ VAULT_COMMIT = re.compile(AT_COMMAND + r"vault-commit\s+(?:(['\"])([^\n]*?)\1|([
 # verb right after the script. The interpreter may be named by a path, such
 # as the Nix store path of a python3.
 SCRIPT = AT_COMMAND + r"(?:\S*python3?(?:\s+-\S+)*\s+)?\S*"
-JOURNAL = re.compile(SCRIPT + r"session_note\.py\s+write\b")
+JOURNAL = re.compile(SCRIPT + r"(?:session_note\.py\s+write|log_note\.py\s+add)\b")
 RELEASE = re.compile(SCRIPT + r"handoff_state\.py\s+release\b")
 CLAIM = re.compile(SCRIPT + r"handoff_state\.py\s+claim\b")
 IDENTIFIER = re.compile(r"--identifier[=\s]+['\"]?([\w-]+)")
