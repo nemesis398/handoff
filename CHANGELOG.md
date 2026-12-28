@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3
+
+- A handoff comment opens with `<p class="plane-handoff">Handoff</p>`. Plane
+  drops the HTML comment that marked it before, so no handoff could be told
+  from another comment, and a later comment took its place on resuming. The
+  class survives. The old marker still counts where it is there.
+
 ## 0.3.2
 
 - The compaction advisor sees a `vault-commit` whose message has a body, and

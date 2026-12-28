@@ -132,11 +132,13 @@ A step that is finished moves to `Done` with a comment naming its evidence.
 Send the comment as **raw HTML**. Plane escapes it again and wraps escaped input
 in a `span`, so an escaped body renders as visible markup.
 
-**Open it with the handoff marker**, `<!-- plane-handoff -->`, as the very first
-characters. Nothing else tells a handoff from the other comments on the parent,
-such as a correction or a note typed into the UI. Resuming reads the newest
-marked comment, and the `Stop` hook counts only a marked comment as a handoff
-posted. Leave it off and the next session resumes from the previous handoff.
+**Open it with the handoff marker**, `<p class="plane-handoff">Handoff</p>`, as
+the very first characters. An HTML comment does not work: Plane drops it when it
+stores the comment, and keeps the class. Nothing else tells a handoff from the
+other comments on the parent, such as a correction or a note typed into the UI.
+Resuming reads the newest marked comment, and the `Stop` hook counts only a
+marked comment as a handoff posted. Leave it off and the next session resumes
+from the previous handoff.
 
 **Then propose memory promotions**, if the session has the companions for it.
 Both are optional: the `ai-memory` skill, which holds the four tests a memory
