@@ -428,10 +428,37 @@ class TestNewestCommentIsTheNewestHandoff(unittest.TestCase):
     def _rows(self, rows):
         plane.call = lambda *a, **k: {"results": rows}
 
-    def test_the_marker_is_the_one_already_on_the_board(self):
-        # a project's own handoff marker and every handoff it wrote since 2026-09
-        # carry this exact string, so it cannot change on one side alone.
-        self.assertEqual(plane.HANDOFF_MARKER, "<!-- plane-handoff -->")
+    def test_the_marker_survives_what_plane_stores(self):
+        # Plane 1.5.3 drops HTML comments and data- attributes from a comment
+        # and keeps a class, seen on a real board.
+        self.assertEqual(plane.HANDOFF_MARKER, '<p class="plane-handoff">Handoff</p>')
+        self.assertTrue(plane.is_handoff(plane.HANDOFF_MARKER + "<h3>State</h3>"))
+
+    def test_the_old_marker_still_counts(self):
+        # a project's own handoffs since 2026-09 may carry it.
+        self.assertTrue(plane.is_handoff("\n<!-- plane-handoff --><h3>State</h3>"))
+
+    def test_the_class_counts_in_every_form_that_a_tag_can_have(self):
+        for html in ('<h3 class="plane-handoff">State</h3>',
+                     '  <p id="x" class="editor-block plane-handoff wide">Handoff</p>',
+                     "<P CLASS='plane-handoff'>Handoff</P>"):
+            with self.subTest(html=html):
+                self.assertTrue(plane.is_handoff(html))
+
+    def test_only_the_first_tag_and_the_whole_name_count(self):
+        for html in ('<p>Quoting it:</p><p class="plane-handoff">Handoff</p>',
+                     '<p class="plane-handoff-note">x</p>', '<p class="not-plane-handoff">x</p>',
+                     '<p title="plane-handoff">x</p>', '<p>class="plane-handoff"</p>',
+                     '<p data-class="plane-handoff">x</p>',
+                     'Text first <p class="plane-handoff">Handoff</p>', "", None):
+            with self.subTest(html=html):
+                self.assertFalse(plane.is_handoff(html))
+
+    def test_a_long_comment_without_a_tag_end_is_read_in_no_time(self):
+        import time
+        began = time.monotonic()
+        self.assertFalse(plane.is_handoff("<p " + "class " * 40000))
+        self.assertLess(time.monotonic() - began, 1)
 
     def test_a_later_unmarked_comment_does_not_displace_the_handoff(self):
         self._rows([

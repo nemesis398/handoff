@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -35,10 +36,14 @@ OPEN_STATES = {"backlog", "todo", "in progress"}
 
 # What a handoff comment opens with, and the only thing that tells it from any
 # other comment on the same item: an evidence comment, a correction, a note
-# typed into the UI. An HTML comment, so Plane keeps it and never renders it.
-# A project with its own Plane hooks may write the same marker, so the string
-# must not drift.
-HANDOFF_MARKER = "<!-- plane-handoff -->"
+# typed into the UI. A class on the first tag, because Plane drops HTML comments
+# and data- attributes when it stores a comment and keeps a class.
+# A project with its own Plane hooks may write the same marker, so neither form
+# may drift. The old one still counts.
+HANDOFF_MARKER = '<p class="plane-handoff">Handoff</p>'
+OLD_HANDOFF_MARKER = "<!-- plane-handoff -->"
+FIRST_TAG = re.compile(r"\s*<[a-z][a-z0-9]*(\s[^<>]*)>", re.IGNORECASE)
+TAG_CLASS = re.compile(r"""\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
 
 # A runaway board must not make every session start crawl. Five pages is 500
 # items, well past anything here: the largest board held 72 on 2026-08-23. Hitting this bound sets truncated rather than passing in silence.
@@ -274,8 +279,14 @@ def _created(row: dict) -> datetime:
 
 
 def is_handoff(comment_html: str | None) -> bool:
-    """Whether a comment is a handoff: it opens with HANDOFF_MARKER."""
-    return (comment_html or "").lstrip().startswith(HANDOFF_MARKER)
+    """Whether a comment is a handoff: its first tag has the class of
+    HANDOFF_MARKER, or it opens with the old marker."""
+    html = comment_html or ""
+    if html.lstrip().startswith(OLD_HANDOFF_MARKER):
+        return True
+    tag = FIRST_TAG.match(html)
+    found = TAG_CLASS.search(tag[1]) if tag else None
+    return bool(found) and "plane-handoff" in (found[1] or found[2] or "").split()
 
 
 def newest_comment(slug: str, project_id: str, item_id: str,
